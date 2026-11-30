@@ -166,6 +166,7 @@ export interface AgentSessionLike {
     refresh: (options?: { allowNetwork?: boolean; providers?: string[]; signal?: AbortSignal }) => Promise<unknown>;
   };
   readonly sessionManager: SessionManager;
+  refreshContext?(): void;
   readonly settingsManager: SettingsManager;
   /**
    * The prompt this session would send right now, rendered from its current options.

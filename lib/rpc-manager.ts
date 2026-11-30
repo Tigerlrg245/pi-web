@@ -29,6 +29,7 @@ import { hasActiveSessionLivenessProvider } from "./session-liveness";
 import { isClassicTelegramConnected, rememberTelegramSession, telegramBridgeEnabled, TELEGRAM_CONNECT_COMMAND } from "./telegram-bridge";
 import type { AgentSession, ExtensionCommandContext, SessionShutdownEvent, SessionStartEvent, SlashCommandInfo } from "@earendil-works/pi-coding-agent";
 import type { AgentSessionLike, ExtensionUiContextLike, ToolInfo } from "./pi-types";
+import { createReplyRevision, MAX_REVISION_FEEDBACK, REVISION_TRIGGER } from "./reply-revision";
 import type {
   ExtensionUiRequest,
   ExtensionUiResponse,
@@ -174,6 +175,7 @@ type WrapperMcpHost = Pick<McpHost, "prepareForPrompt" | "dispose"> & Partial<Pi
 type AgentSessionWrapperOptions = {
   exactSystemPrompt?: () => string;
   chatOnly?: boolean;
+  replyRevision?: ReturnType<typeof createReplyRevision>;
   onAgentRunComplete?: AgentRunCompleteListener;
   suppressCompletionNotifications?: boolean;
   /** A subagent's wrapper: a run ended and nothing is left to do. */
@@ -388,6 +390,8 @@ export class AgentSessionWrapper {
   // Prompts waiting for the running compaction to finish (ParkedPrompt above).
   private parkedDuringCompaction: ParkedPrompt[] = [];
   private activeMutatingCommands = 0;
+  private revising = false;
+  private readonly replyRevision?: ReturnType<typeof createReplyRevision>;
   private sessionReplacement: "fork" | "clone" | "new" | null = null;
   private replacedByNewSession = false;
   private agentRunNeedsCompletion = false;
@@ -457,6 +461,7 @@ export class AgentSessionWrapper {
   ) {
     this.exactSystemPrompt = options.exactSystemPrompt;
     this.chatOnly = options.chatOnly ?? false;
+    this.replyRevision = options.replyRevision;
     this.onAgentRunComplete = options.onAgentRunComplete;
     this.onDirectTurnSettled = options.onDirectTurnSettled;
     this.suppressCompletionNotifications = options.suppressCompletionNotifications ?? false;
@@ -1073,6 +1078,7 @@ export class AgentSessionWrapper {
       || type === "steer"
       || type === "follow_up"
       || type === "get_commands"
+      || type === "revise_reply"
       || type === "assign_telegram";
   }
 
@@ -1316,6 +1322,75 @@ export class AgentSessionWrapper {
     }
   }
 
+  private reviseReply(entryId: unknown, rawFeedback: unknown): { started: true } {
+    const revision = this.replyRevision;
+    const inner = this.inner;
+    if (!revision || !inner.refreshContext) throw new Error("Reply revision is unavailable in this session");
+    if (this.activeMutatingCommands !== 1 || this.isSessionRunningForReplacement()) {
+      throw new Error("Wait for the current action to finish before revising a reply");
+    }
+    const feedback = typeof rawFeedback === "string" ? rawFeedback.trim() : "";
+    if (!feedback || feedback.length > MAX_REVISION_FEEDBACK) throw new Error("Enter feedback of up to 8,000 characters");
+    if (!existsSync(this.cwd)) throw cwdMissingError(this.cwd);
+    if (!inner.model) throw new Error("Select a model before revising a reply");
+    const manager = inner.sessionManager;
+    const leaf = manager.getLeafEntry();
+    if (!leaf || leaf.id !== entryId || !leaf.parentId || leaf.type !== "message" || leaf.message.role !== "assistant"
+      || leaf.message.stopReason !== "stop" || leaf.message.content.some((block) => block.type === "toolCall")) {
+      throw new Error("Only the latest completed reply can be revised. Refresh the conversation if it has changed.");
+    }
+    const draft = leaf.message.content.flatMap((block) => block.type === "text" ? [block.text] : []).join("\n");
+    if (!draft.trim()) throw new Error("The reply has no text to revise");
+
+    const parentId = leaf.parentId;
+    const token = crypto.randomUUID();
+    this.revising = true;
+    this.pendingPromptCount += 1;
+    this.renewExtensionUiStop();
+    void (async () => {
+      let branched = false;
+      try {
+        if (this.mcpHost) {
+          const controller = new AbortController();
+          const done = this.mcpHost.prepareForPrompt(controller.signal, { wait: true }).then(() => undefined, () => undefined);
+          const wait = { controller, done };
+          this.mcpPromptWait = wait;
+          try { await done; } finally { if (this.mcpPromptWait === wait) this.mcpPromptWait = null; }
+          if (controller.signal.aborted) return;
+        }
+        if (manager.getLeafId() !== leaf.id || inner.isStreaming || inner.isCompacting) {
+          throw new Error("The conversation changed before the revision could start");
+        }
+        // This is a transcript branch, not Edit from here. Keep the exact
+        // parent (including a user prompt or tool result) and don't invoke
+        // navigation hooks that may offer to restore a worktree checkpoint.
+        manager.branch(parentId);
+        branched = true;
+        inner.refreshContext!();
+        revision.begin(token, draft, feedback);
+        this.emit({ type: "reply_revision_started", entryId: leaf.id });
+        await inner.sendCustomMessage({ customType: REVISION_TRIGGER, content: "Reply revision", display: false, details: token }, { triggerTurn: true });
+      } catch (error) {
+        this.emit({ type: "prompt_error", errorMessage: error instanceof Error ? error.message : "Could not revise the reply" });
+      } finally {
+        // Never rewind a started run's transcript: it may have run new tools.
+        if (branched && manager.getLeafId() === parentId) {
+          manager.branch(leaf.id);
+          inner.refreshContext!();
+        }
+        revision.clear();
+        this.revising = false;
+        this.pendingPromptCount -= 1;
+        invalidateSessionListCache();
+        this.emit({ type: "reply_revision_finished" });
+        this.resetIdleTimer();
+        this.notifyAgentRunCompleteIfIdle();
+        this.checkExtensionShutdown();
+      }
+    })();
+    return { started: true };
+  }
+
   async send(command: Record<string, unknown>): Promise<unknown> {
     const type = command.type as string;
     // A status read (the chat's reconciliation, every few seconds while it runs) would hide the
@@ -1325,6 +1400,9 @@ export class AgentSessionWrapper {
       this.lastCommandAt = Date.now();
     }
     const allowedDuringReplacement = COMMANDS_ALLOWED_DURING_SESSION_REPLACEMENT.has(type);
+    if (this.revising && !allowedDuringReplacement && type !== "abort" && type !== "abort_compaction") {
+      throw new Error("Wait for the reply revision to finish");
+    }
     if (this.sessionReplacement && !allowedDuringReplacement) {
       throw new Error("Session is being copied to a new session");
     }
@@ -1386,6 +1464,8 @@ export class AgentSessionWrapper {
         if (connected) rememberTelegramSession(this.sessionId);
         return { connected };
       }
+      case "revise_reply":
+        return this.reviseReply(command.entryId, command.feedback);
       case "prompt": {
         // Serialize only admission. Once the preceding prompt has either
         // passed or failed preflight, the SDK can atomically decide whether
@@ -3686,6 +3766,7 @@ export async function startRpcSession(
         : []),
       ...(skillsBinding?.loaderOptions.extensionFactories ?? []),
     ];
+    const replyRevision = !subagentResources ? createReplyRevision() : undefined;
     const services = await createAgentSessionServices({
       cwd: sessionCwd,
       agentDir,
@@ -3707,9 +3788,10 @@ export async function startRpcSession(
             appendSystemPrompt: subagentResources.appendSystemPrompt,
           }
         : chatOnly
-          ? { ...CHAT_ONLY_RESOURCE_LOADER_OPTIONS, extensionFactories: [exactSystemPromptExtension] }
+          ? { ...CHAT_ONLY_RESOURCE_LOADER_OPTIONS, extensionFactories: [exactSystemPromptExtension, replyRevision!.extension] }
         : {
             extensionFactories: [
+              replyRevision!.extension,
               llamaCppExtension,
               ...(builtins?.extensions ?? []),
               createReadOnlyMcpPolicyExtension(),
@@ -3886,6 +3968,7 @@ export async function startRpcSession(
     const wrapper = new AgentSessionWrapper(inner, {
       exactSystemPrompt,
       chatOnly,
+      replyRevision,
       onAgentRunComplete: (completedSessionId, sessionName) => {
         void notifySessionComplete(completedSessionId, sessionName).catch((error) => {
           console.error("[pi-web] failed to send completion push:", error instanceof Error ? error.message : error);

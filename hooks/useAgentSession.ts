@@ -1942,6 +1942,27 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         if (sessionIdRef.current) void refreshContextUsage(sessionIdRef.current);
         break;
       }
+      case "reply_revision_started": {
+        const sid = sessionIdRef.current;
+        if (sid) cancelEventStreamGrace();
+        const ids = entryIdsRef.current;
+        if (ids.at(-1) === event.entryId && ids.length === messagesRef.current.length) {
+          entryIdsRef.current = ids.slice(0, -1);
+          messagesRef.current = messagesRef.current.slice(0, -1);
+          setEntryIds(entryIdsRef.current);
+          setMessages(messagesRef.current);
+        }
+        agentRunningRef.current = true;
+        setAgentRunning(true);
+        setAgentPhase({ kind: "waiting_model" });
+        break;
+      }
+      case "reply_revision_finished": {
+        const sid = sessionIdRef.current;
+        if (!sdkAgentActiveRef.current && agentRunningRef.current) settleUiStage();
+        if (sid) void loadSession(sid, false, true, { force: true });
+        break;
+      }
       case "agent_start":
         markPromptLanded();
         cancelEventStreamGrace();
@@ -2552,6 +2573,20 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       setForkingEntryId(null);
     }
   }, [addNotice, onSessionForked]);
+
+  const handleReviseReply = useCallback(async (entryId: string, feedback: string) => {
+    const sid = sessionIdRef.current;
+    if (!sid || bashRunningRef.current || agentRunningRef.current) return false;
+    try {
+      await ensureEventsConnected(sid);
+      if (sessionIdRef.current !== sid) return false;
+      await sendAgentCommand(sid, { type: "revise_reply", entryId, feedback });
+      return true;
+    } catch (error) {
+      addNotice({ type: "error", message: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+  }, [addNotice, ensureEventsConnected]);
 
   const handleNavigate = useCallback(async (entryId: string): Promise<boolean> => {
     if (bashRunningRef.current) return false;
@@ -3629,7 +3664,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     sessionIdRef, scrollContainerRef,
     lastUserMsgRef, pendingScrollToUserRef, initialScrollDoneRef,
     // Actions
-    handleSend, handleAbort, startSideChat, handleFork, handleNavigate, handleModelChange,
+    handleSend, handleAbort, startSideChat, handleFork, handleReviseReply, handleNavigate, handleModelChange,
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     dismissCompactError,
     handleRecallQueue,

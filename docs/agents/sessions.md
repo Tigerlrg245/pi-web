@@ -41,6 +41,22 @@ The copy then gets a name of its own, so the tree tells it from its source: the 
 
 The answer carries the copy's catalogue row (`readSessionInfo()` once the name is written, the list's own shape, plus `relation: { kind: "fork", originSessionId }`), so the sidebar shows it, named, before the next list load and the row does not move when that load replaces it.
 
+## Revise the latest reply
+
+The latest completed assistant reply offers **Revise**. `revise_reply` accepts its
+entry ID and one-shot feedback. It branches at the reply's exact parent, retaining
+the original user prompt and all completed tool calls/results. This is a
+transcript-only operation: it does not run tree-navigation restore hooks or roll
+back the workspace. The revision uses the session's existing tool permissions.
+It may run new tools when requested. The previous reply remains in the inactive
+branch; neither it nor the revision feedback follows the active branch.
+
+Pi Web stores an invisible run trigger, not the feedback or a copy of the draft.
+The reply-revision context hook substitutes in-memory instructions during the
+revision and strips that trigger from later Pi Web requests. A revision does not
+admit concurrent commands that change the branch. Once the revision appends
+entries, a stop does not rewind their history: new tools may already have acted.
+
 ## In-session branching waits for the run
 pi's `navigateTree()` refuses while streaming or compacting: the file has one leaf pointer that the run appends under, and navigating swaps the agent's context. So "Edit from here" is hidden while busy, the BranchNavigator renders read-only (`locked`) with a note, and `handleLeafChange` refuses (switching only the view would show the live run under another branch). To branch from a running session, fork it.
 

@@ -2006,6 +2006,59 @@ pre, code {
   }
 }
 
+.reply-revise-action {
+  border: 0;
+  border-radius: 5px;
+  padding: 3px 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .reply-revise-action { opacity: 0; }
+  [data-message-role="assistant"]:hover .reply-revise-action,
+  [data-message-role="assistant"]:focus-within .reply-revise-action { opacity: 1; }
+}
+
+.reply-revise-action:hover { background: var(--bg-hover); }
+
+.reply-revision-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.reply-revision-form label { display: grid; gap: 4px; font-size: 12px; }
+
+.reply-revision-form textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+}
+
+.reply-revision-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+.reply-revision-actions button {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.reply-revision-actions button[type="submit"]:not(:disabled) { color: var(--accent); }
+.reply-revision-actions button:disabled { opacity: .55; }
+
 .chat-scroll-to-bottom {
   display: inline-flex;
   align-items: center;

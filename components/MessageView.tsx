@@ -206,6 +206,7 @@ interface Props {
   /** `message` as the composer takes it back: pi's /fork puts the forked message in the editor. */
   onFork?: (entryId: string, message: UserMessage) => void;
   forking?: boolean;
+  onRevise?: (entryId: string, feedback: string) => Promise<boolean>;
   onEditContent?: (message: UserMessage, entryId: string) => void;
   onCancelEdit?: () => void;
   isEditing?: boolean;
@@ -293,12 +294,12 @@ function haveSameRelevantToolEntries<T>(
   return true;
 }
 
-export const MessageView = memo(function MessageView({ message, isStreaming, toolResults, toolClocks, modelNames, cwd, onOpenFile, onOpenSubagent, entryId, searchBlock, onFork, forking, onEditContent, onCancelEdit, isEditing, showTimestamp, prevTimestamp, sessionId, writtenFiles, turnDurationMs, onCompact, isCompacting, compactError }: Props) {
+export const MessageView = memo(function MessageView({ message, isStreaming, toolResults, toolClocks, modelNames, cwd, onOpenFile, onOpenSubagent, entryId, searchBlock, onFork, forking, onRevise, onEditContent, onCancelEdit, isEditing, showTimestamp, prevTimestamp, sessionId, writtenFiles, turnDurationMs, onCompact, isCompacting, compactError }: Props) {
   if (message.role === "user") {
     return <UserMessageView message={message as UserMessage} cwd={cwd} onOpenFile={onOpenFile} entryId={entryId} onFork={onFork} forking={forking} onEditContent={onEditContent} onCancelEdit={onCancelEdit} isEditing={isEditing} />;
   }
   if (message.role === "assistant") {
-    return <AssistantMessageView message={message as AssistantMessage} isStreaming={isStreaming} toolResults={toolResults} toolClocks={toolClocks} modelNames={modelNames} cwd={cwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} showTimestamp={showTimestamp} prevTimestamp={prevTimestamp} sessionId={sessionId} entryId={entryId} searchBlock={searchBlock} writtenFiles={writtenFiles} turnDurationMs={turnDurationMs} onCompact={onCompact} isCompacting={isCompacting} compactError={compactError} />;
+    return <AssistantMessageView message={message as AssistantMessage} isStreaming={isStreaming} toolResults={toolResults} toolClocks={toolClocks} modelNames={modelNames} cwd={cwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} showTimestamp={showTimestamp} prevTimestamp={prevTimestamp} sessionId={sessionId} entryId={entryId} searchBlock={searchBlock} onRevise={onRevise} writtenFiles={writtenFiles} turnDurationMs={turnDurationMs} onCompact={onCompact} isCompacting={isCompacting} compactError={compactError} />;
   }
   if (message.role === "toolResult") {
     // Rendered inline under its toolCall — skip standalone rendering if paired
@@ -327,6 +328,7 @@ export const MessageView = memo(function MessageView({ message, isStreaming, too
     && prev.searchBlock === next.searchBlock
     && prev.onFork === next.onFork
     && prev.forking === next.forking
+    && prev.onRevise === next.onRevise
     && prev.onEditContent === next.onEditContent
     && prev.onCancelEdit === next.onCancelEdit
     && prev.isEditing === next.isEditing
@@ -696,6 +698,7 @@ function AssistantMessageView({
   sessionId,
   entryId,
   searchBlock,
+  onRevise,
   writtenFiles,
   turnDurationMs,
   onCompact,
@@ -715,6 +718,7 @@ function AssistantMessageView({
   sessionId?: string;
   entryId?: string;
   searchBlock?: AssistantContentBlock;
+  onRevise?: Props["onRevise"];
   writtenFiles?: WrittenFile[];
   turnDurationMs?: number;
   onCompact?: () => void;
@@ -733,6 +737,8 @@ function AssistantMessageView({
   const unansweredTruncation = truncated && !hasAssistantAnswer(message);
   const [hovered, setHovered] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [revisionFeedback, setRevisionFeedback] = useState<string | null>(null);
+  const [revisionSending, setRevisionSending] = useState(false);
   const streamStartRef = useRef<StreamRateStart | null>(null);
   const rateKey = streamRateKey(message);
   const streamRateKeyRef = useRef(rateKey);
@@ -1002,10 +1008,43 @@ function AssistantMessageView({
              <span className="message-action-label">{copied ? t("i18n.copied") : t("i18n.copy")}</span>
           </button>
         )}
+        {onRevise && entryId && !isStreaming && message.stopReason === "stop" && textContent.trim()
+          && !blocks.some((block) => block.type === "toolCall") && revisionFeedback === null && (
+          <button type="button" className="reply-revise-action" onClick={() => setRevisionFeedback("")}>
+            {t("chat.reviseReply")}
+          </button>
+        )}
         {time && !isStreaming && (
           <span style={{ fontSize: 10, color: "var(--text-dim)", marginLeft: "auto", whiteSpace: "nowrap" }}>{time}</span>
         )}
       </div>
+      {revisionFeedback !== null && entryId && (
+        <form className="reply-revision-form" onSubmit={async (event) => {
+          event.preventDefault();
+          if (revisionSending || !onRevise || !revisionFeedback.trim()) return;
+          setRevisionSending(true);
+          try {
+            if (await onRevise(entryId, revisionFeedback.trim())) setRevisionFeedback(null);
+          } finally {
+            setRevisionSending(false);
+          }
+        }}>
+          <label>{t("chat.reviseFeedback")}
+            <textarea autoFocus rows={3} maxLength={8_000} value={revisionFeedback} disabled={revisionSending}
+              onChange={(event) => setRevisionFeedback(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !revisionSending) {
+                  event.stopPropagation();
+                  setRevisionFeedback(null);
+                }
+              }} />
+          </label>
+          <div className="reply-revision-actions">
+            <button type="button" disabled={revisionSending} onClick={() => setRevisionFeedback(null)}>{t("chat.cancel")}</button>
+            <button type="submit" disabled={revisionSending || !onRevise || !revisionFeedback.trim()}>{t("chat.reviseReply")}</button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }
