@@ -51,9 +51,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // Inspect the whole saved tree: navigation to a different branch must not
     // replay a previously delivered event after a network or daemon restart.
     const recorded = () => session.inner.sessionManager.getEntries().some((raw: unknown) => {
-      const entry = raw as { type?: string; message?: { role?: string; customType?: string; details?: { event?: string } } };
-      return entry.type === "message" && entry.message?.role === "custom" &&
-        entry.message.customType === type && entry.message.details?.event === event;
+      const entry = raw as { type?: string; customType?: string; details?: { event?: string } };
+      return entry.type === "custom_message" && entry.customType === type && entry.details?.event === event;
     });
     if (recorded()) return accepted();
     // Keep busy-session deliveries durable in Beast's outbox, not in Pi's
