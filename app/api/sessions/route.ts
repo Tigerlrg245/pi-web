@@ -15,6 +15,7 @@ import {
   withSubagentDisplayStatus,
 } from "@/lib/rpc-manager";
 import { startServerPerf } from "@/lib/perf";
+import { attachLongformGroups } from "@/lib/longform-session-groups";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
       attachSessionProjectInfo(getRpcSessionInfos()),
     ]);
     perf?.span("scan+projects");
-    const sessions = withSubagentDisplayStatus(mergeSessionLists(persistedSessions, runtimeSessions));
+    const sessions = await attachLongformGroups(withSubagentDisplayStatus(mergeSessionLists(persistedSessions, runtimeSessions)));
     return perf?.attach(jsonResponse(
       req,
       {

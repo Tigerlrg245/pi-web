@@ -263,7 +263,7 @@ function activityCounts(
 }
 
 function familyProjectKey(family: SessionFamily): string {
-  return workspaceKeyOf(family.root);
+  return family.root.longformGroup ? `longform:${family.root.longformGroup.jobId}` : workspaceKeyOf(family.root);
 }
 
 function familyProjectRoot(family: SessionFamily): string {
@@ -281,11 +281,13 @@ function createProjectResolver(
 ) {
   const roots = new Map<string, string>();
   const projects = new Map<string, SidebarProject>();
+  const longformNames = new Map<string, string>();
 
   return {
     noteFamily(family: SessionFamily) {
       const key = familyProjectKey(family);
       if (!roots.has(key)) roots.set(key, familyProjectRoot(family));
+      if (family.root.longformGroup && !longformNames.has(key)) longformNames.set(key, family.root.longformGroup.name);
     },
     get(key: string): SidebarProject {
       const cached = projects.get(key);
@@ -300,7 +302,7 @@ function createProjectResolver(
       const project: SidebarProject = {
         key,
         root,
-        name: customName ?? projectNameOf(root),
+        name: customName ?? longformNames.get(key) ?? projectNameOf(root),
         customName,
         pinned: pinnedEntry !== undefined,
         current,

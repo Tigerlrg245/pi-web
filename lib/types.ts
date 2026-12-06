@@ -386,6 +386,8 @@ export interface SessionInfo {
    *  Unlike projectRoot, Windows keys are case- and separator-insensitive.
    *  Internal only: use projectRoot/cwd for display and filesystem operations. */
   projectKey?: string;
+  /** Opt-in sidebar folder; never a workspace identity or session relation. */
+  longformGroup?: { jobId: string; name: string; title: string };
   /** Current git branch for any git repo (undefined for non-git or detached HEAD) */
   branch?: string;
   /** True when cwd is a linked git worktree (not the main checkout) */

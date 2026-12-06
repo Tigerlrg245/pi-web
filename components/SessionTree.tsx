@@ -164,7 +164,7 @@ const DELETE_TITLE_MAX = 22;
  */
 export function sessionRowTitle(session: SessionInfo): string {
   const displayFirstMessage = skillExpansionToCommand(session.firstMessage) ?? session.firstMessage;
-  return session.name || displayFirstMessage.slice(0, 50) || session.id.slice(0, 12);
+  return session.name || session.longformGroup?.title || displayFirstMessage.slice(0, 50) || session.id.slice(0, 12);
 }
 
 function isImeKey(event: ReactKeyboardEvent): boolean {
