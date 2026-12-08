@@ -804,6 +804,18 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     if (files.length > 0) void uploadDroppedFiles(files);
   }, [addNotice, chatInputRef, t, uploadDroppedFiles]);
 
+  const voiceCwd = session?.cwd ?? newSessionCwd;
+  const uploadVoiceNote = useCallback(async (file: File) => {
+    if (!voiceCwd) throw new Error("Voice note requires a workspace");
+    const { status, data } = await uploadFiles(voiceCwd, [file], "error", undefined, "chat", 60_000);
+    if (status !== 200 || !data.uploaded?.includes(file.name)
+      || !data.relativeDirectory || !/^\.pi-chat-inbox\/upload-[a-z0-9]+$/i.test(data.relativeDirectory)) {
+      throw new Error(data.error || "Voice note upload was not confirmed");
+    }
+    onFilesUploaded?.();
+    return `${data.relativeDirectory}/${file.name}`;
+  }, [voiceCwd, onFilesUploaded]);
+
   const onAttachFiles = useCallback((files: File[]) => {
     onDrop(files.map((file) => ({ kind: "file", file })));
   }, [onDrop]);
@@ -1010,6 +1022,8 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
       draftKey={session?.id ?? newSessionDraftKey ?? undefined}
       cwd={session?.cwd ?? newSessionCwd}
       onAttachFiles={onAttachFiles}
+      onUploadVoiceNote={voiceCwd ? uploadVoiceNote : undefined}
+      voiceSendBlocked={Boolean(editEntryId)}
     />
   );
 

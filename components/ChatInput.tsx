@@ -28,6 +28,8 @@ import { isBareMcpCommand, isBuiltinMcpCommand } from "@/lib/mcp-command";
 import { FolderIcon, getFileIcon } from "./FileIcons";
 import { ImagePreview } from "./ImagePreview";
 import { DismissButton } from "./DismissButton";
+import { VoiceNoteDraft, VoiceNoteMic } from "./VoiceNoteControls";
+import { useVoiceNote } from "@/hooks/useVoiceNote";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useEnterSendMode } from "@/hooks/useEnterSendMode";
 import { useI18n } from "@/hooks/useI18n";
@@ -115,6 +117,8 @@ interface Props {
   cwd?: string | null;
   /** Files picked with the attach button, handled like files dropped onto the chat. Without it the button takes images only. */
   onAttachFiles?: (files: File[]) => void;
+  onUploadVoiceNote?: (file: File) => Promise<string>;
+  voiceSendBlocked?: boolean;
 }
 
 export interface ChatInputHandle {
@@ -734,6 +738,8 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
   draftKey,
   cwd,
   onAttachFiles,
+  onUploadVoiceNote,
+  voiceSendBlocked,
   compact = false,
 }: Props, ref) {
   const { t } = useI18n();
@@ -1215,6 +1221,22 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
     clearInput();
     onSend(msg, attachedImages.length ? attachedImages : undefined);
   }, [value, attachedImages, isStreaming, runBuiltinCommand, onSend, clearInput, onAudioUnlock]);
+
+  const voiceSendDisabled = Boolean(isStreaming || isCompacting || missingCwd || builtinCommandPending || voiceSendBlocked);
+  const voiceKey = !compact && onUploadVoiceNote && cwd
+    ? (draftKey?.startsWith("new:") ? `voice-project:${cwd}` : draftKey)
+    : undefined;
+  const voice = useVoiceNote(voiceKey, onUploadVoiceNote, (path) => {
+    if (voiceSendDisabled) return false;
+    const caption = valueRef.current.trim();
+    const message = `[${t("voice.label")}](${path})\n\n${caption || t("voice.transcribe")}`;
+    const images = attachedImagesRef.current;
+    // The original recording already lives in the chat inbox now. The normal
+    // prompt recovery restores this link if the prompt itself doesn't land.
+    clearInput();
+    onSend(message, images.length ? images : undefined);
+    return true;
+  });
 
   const slashQuery = !compact && value.startsWith("/") && !/\s/.test(value.slice(1))
     ? value.slice(1).toLowerCase()
@@ -2035,6 +2057,9 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
             {onDismissCompactError && <DismissButton onClick={onDismissCompactError} title={t("chat.dismissCompactError")} />}
           </div>
         )}
+        {voiceKey && (
+          <VoiceNoteDraft voice={voice} sendDisabled={voiceSendDisabled} includeDraft={Boolean(value.trim() || attachedImages.length)} />
+        )}
         {/* Image previews */}
         {attachedImages.length > 0 && (
           <div style={{ display: "flex", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
@@ -2639,6 +2664,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                 <polyline points="21 15 16 10 5 21" />
               </svg>
             </button>
+            {voiceKey && <VoiceNoteMic voice={voice} size={controlSize} />}
             {/* Model selector - visible always, busy while a switch is pending; a switch during a run applies from its next request */}
             {(modelOptions.length > 0 || model || modelError) && onModelChange && (
               <ModelSelector

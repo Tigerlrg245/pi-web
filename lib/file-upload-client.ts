@@ -26,6 +26,7 @@ export interface UploadResponse {
  * @param strategy What the server does with a name that already exists
  * @param onProgress Upload progress in percent, when the browser reports it
  * @param destination Chat uploads get a fresh batch folder inside the workspace inbox
+ * @param timeoutMs Optional time limit for an interactive upload
  * @returns The HTTP status and the parsed response body
  */
 export function uploadFiles(
@@ -34,6 +35,7 @@ export function uploadFiles(
   strategy: UploadConflictStrategy,
   onProgress?: (progress: number) => void,
   destination: "directory" | "chat" = "directory",
+  timeoutMs = 0,
 ): Promise<{ status: number; data: UploadResponse }> {
   return new Promise((resolve, reject) => {
     const formData = new FormData();
@@ -49,6 +51,8 @@ export function uploadFiles(
         onProgress(Math.round((event.loaded / event.total) * 100));
       }
     };
+    xhr.timeout = timeoutMs;
+    xhr.ontimeout = () => reject(new Error("Upload timed out"));
     xhr.onerror = () => reject(new Error("Network error while uploading files"));
     xhr.onabort = () => reject(new Error("Upload cancelled"));
     xhr.onload = () => {
