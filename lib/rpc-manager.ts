@@ -21,6 +21,7 @@ import {
   preferUserBashExtension,
   preferUserPowerShellExtension,
 } from "./project-command-env";
+import { transcribeVoiceNote, voiceNotePath } from "./voice-transcription";
 import { cacheSessionPath, catalogFirstMessage, getLatestModelChange, invalidateSessionListCache, invalidateSessionManagerCache, invalidateSessionPathCache, readLatestSessionEntryId, resolveSessionPath } from "./session-reader";
 import { computeLiveSessionTotalActiveMs } from "./session-timing";
 import { getProjectTrustStatus, projectTrustReloadOptions } from "./project-trust";
@@ -1234,7 +1235,7 @@ export class AgentSessionWrapper {
     }, timeoutMs);
   }
 
-  private persistBashOnlySession(): void {
+  private persistSessionWithoutPrompt(): void {
     const manager = this.inner.sessionManager;
     const sessionFile = manager.getSessionFile();
     if (!sessionFile || existsSync(sessionFile)) return;
@@ -1248,7 +1249,7 @@ export class AgentSessionWrapper {
     writeFileSync(sessionFile, content, { encoding: "utf8", flag: "wx" });
 
     // Pi delays the first flush until a user or assistant message exists.
-    // A leading shell command is neither, so mark this SDK manager as
+    // A leading shell command or voice transcript is neither, so mark this SDK manager as
     // flushed after writing its own generated entries.
     (manager as unknown as { flushed: boolean }).flushed = true;
     cacheSessionPath(this.inner.sessionId, sessionFile);
@@ -1466,6 +1467,30 @@ export class AgentSessionWrapper {
       }
       case "revise_reply":
         return this.reviseReply(command.entryId, command.feedback);
+      case "transcribe_voice_note": {
+        const file = voiceNotePath(command.file);
+        const manager = this.inner.sessionManager;
+        const customType = "pi-web:voice-transcript";
+        const recorded = manager.getEntries().find((entry) =>
+          entry.type === "custom_message" && entry.customType === customType
+          && (entry.details as { file?: string } | undefined)?.file === file);
+        if (recorded?.type === "custom_message") {
+          this.persistSessionWithoutPrompt();
+          return { content: recorded.content };
+        }
+        const busy = () => !this.isAlive() || this.isRunning() || this.isAwaitingInput() || this.arrivingPromptCount > 0;
+        if (busy()) throw new Error("Wait for this chat to finish before transcribing the voice note");
+        const leaf = manager.getLeafId();
+        const transcript = await transcribeVoiceNote(manager.getCwd(), file);
+        if (busy() || manager.getLeafId() !== leaf) throw new Error("The chat changed. Send the voice note again to transcribe it here.");
+        // Treat ASR output as literal text, not link or formatting markup.
+        const text = transcript.replace(/[!-/:-@[-`{-~]/g, "\\$&");
+        const content = `[Voice note](${file})\n\n**Transcribed from audio · may contain errors**\n\n${text || "No speech detected."}`;
+        await this.inner.sendCustomMessage({ customType, content, display: true, details: { file } }, { triggerTurn: false });
+        this.persistSessionWithoutPrompt();
+        invalidateSessionListCache();
+        return { content };
+      }
       case "prompt": {
         // Serialize only admission. Once the preceding prompt has either
         // passed or failed preflight, the SDK can atomically decide whether
@@ -2075,7 +2100,7 @@ export class AgentSessionWrapper {
               }),
             });
           }
-          this.persistBashOnlySession();
+          this.persistSessionWithoutPrompt();
           return result;
         } finally {
           this.userBashPending = false;

@@ -307,7 +307,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
     showScrollToBottom,
     sessionIdRef, scrollContainerRef,
     lastUserMsgRef, promptAnchorActive,
-    handleSend, handleAbort, startSideChat, handleFork, handleReviseReply, handleEditContent, cancelEdit, handleModelChange,
+    handleSend, handleVoiceTranscription, handleAbort, startSideChat, handleFork, handleReviseReply, handleEditContent, cancelEdit, handleModelChange,
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     dismissCompactError,
     handleRecallQueue,
@@ -1023,6 +1023,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
       cwd={session?.cwd ?? newSessionCwd}
       onAttachFiles={onAttachFiles}
       onUploadVoiceNote={voiceCwd ? uploadVoiceNote : undefined}
+      onTranscribeVoiceNote={handleVoiceTranscription}
       voiceSendBlocked={Boolean(editEntryId)}
     />
   );

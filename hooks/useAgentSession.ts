@@ -2460,6 +2460,18 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
   }, [isNew, newSessionCwd, newSessionModel, session, ensureNewSession, ensureEventsConnected, promoteNewSession, waitForPromptSettlement, addNotice, releaseUnconfirmedSend, cancelEventStreamGrace, closeEvents, composerDraftKey, dispatch, reconcileAgentState, restoreSubmission, editEntryId, setEdit, translate]);
 
+  const handleVoiceTranscription = useCallback(async (file: string) => {
+    const sid = sessionIdRef.current ?? session?.id ?? await ensureNewSession();
+    if (!sid) throw new Error("Unable to open a chat for the voice note");
+    await withSessionStartStream(sid, async () => {
+      const result = await sendAgentCommand<{ content: string }>(sid, { type: "transcribe_voice_note", file });
+      if (sessionHookMountedRef.current) {
+        if (isNew) promoteNewSession(1, result?.content ?? "Voice note");
+        void loadSession(sid, false, false, { force: true });
+      }
+    });
+  }, [ensureNewSession, isNew, loadSession, promoteNewSession, session?.id, withSessionStartStream]);
+
   const executeBash = useCallback(async (command: string, excludeFromContext: boolean) => {
     if (bashRunningRef.current) return;
     const inputText = `${excludeFromContext ? "!!" : "!"}${command}`;
@@ -3664,7 +3676,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     sessionIdRef, scrollContainerRef,
     lastUserMsgRef, pendingScrollToUserRef, initialScrollDoneRef,
     // Actions
-    handleSend, handleAbort, startSideChat, handleFork, handleReviseReply, handleNavigate, handleModelChange,
+    handleSend, handleVoiceTranscription, handleAbort, startSideChat, handleFork, handleReviseReply, handleNavigate, handleModelChange,
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     dismissCompactError,
     handleRecallQueue,

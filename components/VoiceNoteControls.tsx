@@ -47,14 +47,17 @@ function VoiceNotePlayback({ file }: { file: File }) {
   );
 }
 
-export function VoiceNoteDraft({ voice, sendDisabled, includeDraft }: { voice: VoiceNote; sendDisabled: boolean; includeDraft: boolean }) {
+export function VoiceNoteDraft({ voice, sendDisabled }: { voice: VoiceNote; sendDisabled: boolean }) {
   const { t } = useI18n();
   const { state, note, failure } = voice;
   if (state === "idle" && !note && !failure) return null;
+  const processing = state === "uploading" || state === "transcribing";
   const status = state === "permission" ? t("voice.opening") : state === "recording" ? t("voice.recording")
-    : state === "stopping" ? t("voice.finishing") : state === "uploading" ? t("voice.uploading") : undefined;
+    : state === "stopping" ? t("voice.finishing") : state === "uploading" ? t("voice.uploading")
+      : state === "transcribing" ? t("voice.transcribing") : undefined;
   const warning = failure === "unavailable" ? t("voice.unavailable") : failure === "permission" ? t("voice.permission")
-    : failure === "record" ? t("voice.recordFailed") : failure === "upload" ? t("voice.uploadFailed") : undefined;
+    : failure === "record" ? t("voice.recordFailed") : failure === "upload" ? t("voice.uploadFailed")
+      : failure === "transcribe" ? t("voice.transcribeFailed") : undefined;
   return (
     <div className="mb-2 min-w-0 shrink-0 rounded-lg border border-[var(--border)] bg-[var(--bg-panel)] px-2 text-sm text-[var(--text)]">
       <div className="flex flex-wrap items-center justify-between gap-x-2 py-1">
@@ -63,8 +66,8 @@ export function VoiceNoteDraft({ voice, sendDisabled, includeDraft }: { voice: V
         {state === "recording" && <span className="mr-auto tabular-nums" aria-hidden="true">{timeLabel(voice.seconds)}</span>}
         {state === "recording" && <button type="button" className={secondary} onClick={voice.stop}>{t("voice.stop")}</button>}
         {note && <div className="ml-auto flex flex-wrap items-center gap-x-1">
-          <button type="button" className={secondary} disabled={state === "uploading"} onClick={voice.discard}>{t("voice.discard")}</button>
-          <button type="button" className={primary} disabled={sendDisabled || state === "uploading"} onClick={() => void voice.send()}>{t(includeDraft ? "voice.sendWithDraft" : "voice.send")}</button>
+          <button type="button" className={secondary} disabled={processing} onClick={voice.discard}>{t("voice.discard")}</button>
+          <button type="button" className={primary} disabled={sendDisabled || processing} onClick={() => void voice.send()}>{t("voice.send")}</button>
         </div>}
       </div>
       {note && sendDisabled && <p className="pb-2 text-text-muted">{t("voice.wait")}</p>}

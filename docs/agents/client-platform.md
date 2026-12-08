@@ -11,7 +11,7 @@
 ## Composer voice notes (`hooks/useVoiceNote.ts`)
 
 - Request microphone access only on an explicit tap. Use the browser's native container (Ogg/Opus, WebM/Opus or MP4 audio), never live dictation. Stop at five minutes or the byte cap, when the page goes hidden, or when leaving the composer. Stopping releases all microphone tracks. Completed recordings are held in a tab-local draft cache: switching chats can recover a clip in its original chat, but reload/close can lose it. Save audio downloads the original. The browser may omit the unload warning on phones.
-- Wait for a confirmed chat upload before submitting a prompt. After a workspace/session switch an in-flight upload cannot submit anywhere; the original draft keeps it for Send on return.
+- Wait for a confirmed chat upload before requesting local transcription. An upload that finishes after a chat switch does not start transcription. Once requested, transcription posts only to the original session; an in-flight request never follows the selected chat.
 
 ## Composer paste recovery (`handlePaste` in `components/ChatInput.tsx`)
 

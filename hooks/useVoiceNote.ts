@@ -6,8 +6,8 @@ const formats = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/mp4"]
 const extensions: Record<string, string> = { "audio/ogg": "ogg", "audio/webm": "weba", "audio/mp4": "m4a" };
 
 type Note = { file: File; upload?: Promise<string> };
-type Failure = "unavailable" | "permission" | "record" | "upload";
-type State = "idle" | "permission" | "recording" | "stopping" | "uploading";
+type Failure = "unavailable" | "permission" | "record" | "upload" | "transcribe";
+type State = "idle" | "permission" | "recording" | "stopping" | "uploading" | "transcribing";
 type Capture = { stop: () => void };
 
 // Like the text draft cache, this is tab-local and survives opening another chat.
@@ -29,7 +29,7 @@ export function useVoiceNote(
   key: string | undefined,
   upload: ((file: File) => Promise<string>) | undefined,
   // False means the current composer isn't in a state where it can send.
-  submit: (path: string) => boolean,
+  submit: (path: string) => Promise<boolean>,
 ) {
   const note = useSyncExternalStore(subscribe, () => key ? notes.get(key) : undefined, serverSnapshot);
   const [state, setState] = useState<State>("idle");
@@ -142,15 +142,20 @@ export function useVoiceNote(
     request.current = token;
     setFailure(undefined);
     setState("uploading");
+    let uploaded = false;
     try {
       // Cache the successful upload. Returning to a chat after switching away
       // doesn't upload the same audio again, and never sends to the new chat.
       note.upload ??= upload(note.file).catch((error) => { note.upload = undefined; throw error; });
       const path = await note.upload;
       if (request.current !== token || !current.current) return;
-      if (current.current.submit(path)) setNote(key);
+      uploaded = true;
+      setState("transcribing");
+      // An accepted submission still belongs to this key even if the user
+      // navigates away during transcription; retries of that file are idempotent.
+      if (await current.current.submit(path) && notes.get(key) === note) setNote(key);
     } catch {
-      if (request.current === token) setFailure("upload");
+      if (request.current === token) setFailure(uploaded ? "transcribe" : "upload");
     } finally {
       if (request.current === token) {
         request.current = null;

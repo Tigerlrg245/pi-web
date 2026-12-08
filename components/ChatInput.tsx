@@ -118,6 +118,7 @@ interface Props {
   /** Files picked with the attach button, handled like files dropped onto the chat. Without it the button takes images only. */
   onAttachFiles?: (files: File[]) => void;
   onUploadVoiceNote?: (file: File) => Promise<string>;
+  onTranscribeVoiceNote?: (path: string) => Promise<void>;
   voiceSendBlocked?: boolean;
 }
 
@@ -739,6 +740,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
   cwd,
   onAttachFiles,
   onUploadVoiceNote,
+  onTranscribeVoiceNote,
   voiceSendBlocked,
   compact = false,
 }: Props, ref) {
@@ -1226,15 +1228,9 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
   const voiceKey = !compact && onUploadVoiceNote && cwd
     ? (draftKey?.startsWith("new:") ? `voice-project:${cwd}` : draftKey)
     : undefined;
-  const voice = useVoiceNote(voiceKey, onUploadVoiceNote, (path) => {
-    if (voiceSendDisabled) return false;
-    const caption = valueRef.current.trim();
-    const message = `[${t("voice.label")}](${path})\n\n${caption || t("voice.transcribe")}`;
-    const images = attachedImagesRef.current;
-    // The original recording already lives in the chat inbox now. The normal
-    // prompt recovery restores this link if the prompt itself doesn't land.
-    clearInput();
-    onSend(message, images.length ? images : undefined);
+  const voice = useVoiceNote(voiceKey, onUploadVoiceNote, async (path) => {
+    if (voiceSendDisabled || !onTranscribeVoiceNote) return false;
+    await onTranscribeVoiceNote(path);
     return true;
   });
 
@@ -2058,7 +2054,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
           </div>
         )}
         {voiceKey && (
-          <VoiceNoteDraft voice={voice} sendDisabled={voiceSendDisabled} includeDraft={Boolean(value.trim() || attachedImages.length)} />
+          <VoiceNoteDraft voice={voice} sendDisabled={voiceSendDisabled} />
         )}
         {/* Image previews */}
         {attachedImages.length > 0 && (
