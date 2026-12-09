@@ -6,6 +6,7 @@ import { allowFileRoot } from "@/lib/file-access";
 import { invalidateSessionListCache } from "@/lib/session-reader";
 import { startRpcSession } from "@/lib/rpc-manager";
 import { cwdMissingBody } from "@/lib/missing-cwd";
+import { addBeastDeviceContext } from "@/lib/beast-device-context";
 
 const THINKING_LEVELS = new Set<ThinkingLevel>(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
@@ -87,7 +88,7 @@ export async function POST(req: Request) {
       });
     }
 
-    const result = await session.send(promptCommand);
+    const result = await session.send(await addBeastDeviceContext(promptCommand, req.headers));
     promptAccepted = promptCommand.type === "prompt";
 
     return NextResponse.json({

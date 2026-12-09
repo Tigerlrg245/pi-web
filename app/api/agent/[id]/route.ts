@@ -4,6 +4,7 @@ import { startRpcSession, getRpcSession, setRpcSessionTools } from "@/lib/rpc-ma
 import { cwdMissingBody, missingCwdFromBody } from "@/lib/missing-cwd";
 import { EXTENSION_REPORTED_CODE } from "@/lib/agent-client";
 import { telegramBridgeEnabled } from "@/lib/telegram-bridge";
+import { addBeastDeviceContext } from "@/lib/beast-device-context";
 
 // POST /api/agent/[id] - Send a command to an existing session
 export async function POST(
@@ -43,7 +44,7 @@ export async function POST(
       });
     }
     if (existing?.isAlive()) {
-      const result = await existing.send(body);
+      const result = await existing.send(await addBeastDeviceContext(body, req.headers));
       promptAccepted = body.type === "prompt";
       return NextResponse.json({ success: true, data: result });
     }
@@ -61,7 +62,7 @@ export async function POST(
     const { session } = await startRpcSession(id, filePath, undefined, {
       ...(toolNames !== undefined ? { toolNames } : {}),
     });
-    const result = await session.send(body);
+    const result = await session.send(await addBeastDeviceContext(body, req.headers));
     promptAccepted = body.type === "prompt";
 
     return NextResponse.json({ success: true, data: result });

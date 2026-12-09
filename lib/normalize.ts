@@ -1,4 +1,5 @@
-import type { AgentMessage, AssistantMessage, ToolCallContent } from "./types";
+import type { AgentMessage, AssistantMessage, ToolCallContent, UserMessage } from "./types";
+import { withoutDeviceLabel } from "./device-label-text";
 
 function isObject(val: unknown): val is Record<string, unknown> {
   return typeof val === "object" && val !== null && !Array.isArray(val);
@@ -55,6 +56,25 @@ function normalizeAssistantToolCalls(
 }
 
 export function normalizeToolCalls(msg: AgentMessage): AgentMessage {
+  if (msg.role === "user") {
+    const user = msg as UserMessage;
+    if (typeof user.content === "string") {
+      const text = withoutDeviceLabel(user.content);
+      return text === user.content ? msg : { ...user, content: text };
+    }
+    if (Array.isArray(user.content)) {
+      const lastText = user.content.findLastIndex(block => block.type === "text");
+      const block = user.content[lastText];
+      if (block?.type === "text") {
+        const text = withoutDeviceLabel(block.text);
+        if (text !== block.text) {
+          const content = user.content.slice();
+          content[lastText] = { ...block, text };
+          return { ...user, content };
+        }
+      }
+    }
+  }
   return normalizeAssistantToolCalls(msg);
 }
 

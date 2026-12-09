@@ -71,6 +71,10 @@ pi's `navigateTree()` refuses while streaming or compacting: the file has one le
 ## Session files can be fully rewritten
 `parentSession` in the header is **display metadata only**, so rewriting the whole file with `writeFileSync` is safe (pi does it in migrations); cascade-reparenting children on delete relies on this.
 
+## Beast-local Tailscale origin hints
+
+When `PI_WEB_TAILSCALE_DEVICE_LABELS` contains a JSON map of stable Tailscale node IDs to allowed friendly labels, the send routes label ordinary messages (including queues) using a bounded local `tailscale whois` lookup. Only enable this behind Tailscale Serve on a loopback-only listener; the hint is never an authorization check. Unknown or unavailable peers get `Unknown`. Slash and shell commands are left alone. Only the friendly label goes into the stored/model message; chat display, title, and recalled drafts remove the suffix. No address or hostname is added to the transcript or sent to the model.
+
 ## ToolCall field normalization
 Pi stores `{type:"toolCall", id, name, arguments}`; `ToolCallContent` uses `{toolCallId, toolName, input}`. `normalizeToolCalls()` (`lib/normalize.ts`) converts in both `session-reader.ts` (file load) and `handleAgentEvent` (`hooks/useAgentSession.ts`, streaming).
 

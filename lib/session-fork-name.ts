@@ -1,4 +1,5 @@
 import { skillExpansionToCommand } from "./slash-display";
+import { withoutDeviceLabel } from "./device-label-text";
 
 /**
  * The name the sidebar's Fork gives its copy: the title the sidebar shows for
@@ -22,8 +23,9 @@ const FORK_SUFFIX_RE = / · [0-9a-f]{4}$/;
  * session list's own (scanSessionFileInfo()).
  */
 export function sessionDisplayTitle(session: { id: string; name?: string; firstMessage: string }): string {
+  const firstMessage = withoutDeviceLabel(session.firstMessage);
   return session.name
-    || (skillExpansionToCommand(session.firstMessage) ?? session.firstMessage)
+    || (skillExpansionToCommand(firstMessage) ?? firstMessage)
     || session.id.slice(0, 12);
 }
 

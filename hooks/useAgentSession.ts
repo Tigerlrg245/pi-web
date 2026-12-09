@@ -15,6 +15,7 @@ import type {
 } from "@/lib/types";
 import { isBlockingExtensionUiRequest } from "@/lib/browser-notifications";
 import { normalizeToolCalls } from "@/lib/normalize";
+import { withoutDeviceLabel } from "@/lib/device-label-text";
 import { AgentCommandError, agentStatusUrl, EXTENSION_REPORTED_CODE, isPromptRejectedError, sendAgentCommand } from "@/lib/agent-client";
 import { createSideChat, SIDE_REFUSAL_MESSAGES } from "@/lib/side-chat-client";
 import { missingCwdFromBody } from "@/lib/missing-cwd";
@@ -148,7 +149,10 @@ function countUserMessages(messages: readonly AgentMessage[], key: string): numb
 }
 
 function normalizeQueuedMessages(q?: { steering?: string[]; followUp?: string[] } | null): QueuedMessages {
-  return { steering: q?.steering ?? [], followUp: q?.followUp ?? [] };
+  return {
+    steering: (q?.steering ?? []).map(withoutDeviceLabel),
+    followUp: (q?.followUp ?? []).map(withoutDeviceLabel),
+  };
 }
 
 type ExtensionUiDialogRequest = Extract<ExtensionUiRequest, { method: "select" | "confirm" | "input" | "editor" }>;
@@ -2221,10 +2225,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       }
       case "queue_update":
         markPromptLanded();
-        setQueuedMessages({
-          steering: [...((event.steering as string[] | undefined) ?? [])],
-          followUp: [...((event.followUp as string[] | undefined) ?? [])],
-        });
+        setQueuedMessages(normalizeQueuedMessages({
+          steering: event.steering as string[] | undefined,
+          followUp: event.followUp as string[] | undefined,
+        }));
         break;
       case "auto_retry_start":
         setRetryInfo({ attempt: event.attempt as number, maxAttempts: event.maxAttempts as number, errorMessage: event.errorMessage as string | undefined });
@@ -2533,7 +2537,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   /** Recall's and Stop's queued texts, and the images of prompts parked behind a compaction, back in the composer. */
   const restoreRecalledPrompts = useCallback((recalled: RecalledPrompts | null | undefined) => {
-    const text = [...(recalled?.steering ?? []), ...(recalled?.followUp ?? [])].join("\n\n");
+    const queue = normalizeQueuedMessages(recalled);
+    const text = [...queue.steering, ...queue.followUp].join("\n\n");
     if (recalled?.images?.length) restoreSubmission(text, recalled.images, composerDraftKey);
     else if (text) opts.chatInputRef?.current?.prependText(text);
   }, [composerDraftKey, opts.chatInputRef, restoreSubmission]);
