@@ -111,6 +111,8 @@ export interface SessionTreeProps {
   /** Row whose menu is open: kept mounted, its ⋯ shown pressed. A group row's key works too. */
   activeMenuRowKey: string | null;
   telegramBridgeSessionId?: string | null;
+  selectedOverviewId?: string | null;
+  onSelectOverview?(jobId: string): void;
   onSelectFamily(family: SessionFamily): void;
   /** `all` (Alt+click): every group follows this one. */
   onToggleGroup(projectKey: string, all: boolean): void;
@@ -450,6 +452,21 @@ export function SessionTree(props: SessionTreeProps): ReactNode {
                     telegramConnected={row.family.root.id === props.telegramBridgeSessionId}
                     handlers={handlersRef}
                   />
+                );
+              }
+              if (row.kind === "longform-overview") {
+                const selected = row.jobId === props.selectedOverviewId;
+                return (
+                  <div key={row.key} data-row-key={row.key} style={rowStyle(top, height)}
+                    className={`session-tree-row session-tree-session is-group${selected ? " is-selected" : ""}`}>
+                    <a className="session-tree-overview" href={longformOverviewLink(row.jobId)}
+                      aria-label={`Overview: ${row.project.name}`} aria-current={selected ? "page" : undefined}
+                      onClick={(event) => {
+                        if (!props.onSelectOverview || !isPlainActivation(event)) return;
+                        event.preventDefault();
+                        props.onSelectOverview(row.jobId);
+                      }}>Overview</a>
+                  </div>
                 );
               }
               if (row.kind === "archive-group") {
@@ -960,14 +977,6 @@ const GroupRowView = memo(function GroupRowView({
         {project.pinned && <PinIcon size={10} className="session-tree-group-pin" label={t("sidebar.pinnedProject")} />}
         {!expanded && <ActivitySummary running={row.running} awaiting={row.awaiting} unread={row.unread} t={t} />}
       </button>
-      {project.key.startsWith("longform:") && (
-        <a
-          className="session-tree-overview"
-          href={longformOverviewLink(project.key.slice("longform:".length))}
-          aria-label={`Overview: ${project.name}`}
-          onPointerDown={(event) => event.stopPropagation()}
-        >Overview</a>
-      )}
       <span className="session-tree-group-actions">
         <button
           type="button"
@@ -1008,7 +1017,7 @@ const PlainRowView = memo(function PlainRowView({
   handlers,
   onMoreAction,
 }: {
-  row: Exclude<SidebarRow, { kind: "session" | "group" | "archive-group" | "spacer" }>;
+  row: Exclude<SidebarRow, { kind: "session" | "group" | "archive-group" | "spacer" | "longform-overview" }>;
   top: number;
   height: number;
   handlers: Handlers;

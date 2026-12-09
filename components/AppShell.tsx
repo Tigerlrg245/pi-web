@@ -45,7 +45,8 @@ import type { DebugClientSession } from "@/lib/debug-types";
 import { getInitialNavigation, linkedSessionId, withTabOpen } from "@/lib/initial-navigation";
 import { clearTabOpenSession, getTabOpen, setTabOpenNewSession, setTabOpenSession } from "@/lib/tab-session";
 import { mergeCatalogRow } from "./session-catalog-helpers";
-import { longformOverviewLink } from "@/lib/session-links";
+import { isPlainActivation, longformOverviewLink } from "@/lib/session-links";
+import { BriarstormOverview } from "./BriarstormOverview";
 import { getDraft, parkedNewSessionDraftKey, rekeyDraft } from "@/lib/draft-store";
 import {
   contextForCwd,
@@ -112,7 +113,11 @@ function lastAgentTabId(tabs: readonly { sessionId: string }[]): string | null {
 export function AppShell() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [initialNavigation, setInitialNavigation] = useState(() => getInitialNavigation(searchParams));
+  const overviewId = searchParams.get("briarstorm") || null;
+  const [initialOverview] = useState(() => Boolean(overviewId));
+  const [initialNavigation, setInitialNavigation] = useState(() => getInitialNavigation(initialOverview
+    ? { get: (name) => name === "sidebar" ? searchParams.get(name) : null }
+    : searchParams));
   // Keep the system-theme subscription mounted for the lifetime of the app.
   useTheme();
   // Restore fonts even when Settings and the chat composer have not been opened.
@@ -767,11 +772,12 @@ export function AppShell() {
   // in the useState initializer made the first client tree differ from the
   // server HTML (sidebar "select project" vs ""). Restore after mount instead.
   useLayoutEffect(() => {
+    if (initialOverview) return;
     const next = withTabOpen(initialNavigation, getTabOpen());
     if (next === initialNavigation) return;
     setInitialNavigation(next);
     if (next.sessionId) setInitialSessionRestored(false);
-  }, [initialNavigation]);
+  }, [initialNavigation, initialOverview]);
   // Suppresses sessionKey bump in handleCwdChange during the initial URL restore
   const suppressCwdBumpRef = useRef(false);
   // Set when the session the URL linked to is gone: the project the sidebar
@@ -992,7 +998,7 @@ export function AppShell() {
     // re-run the full load/positioning cycle. Only skip when the effective
     // cwd context already matches — otherwise a pending cwd move still needs
     // the full re-select flow.
-    if (!isRestore && selectedSession) {
+    if (!isRestore && selectedSession && !overviewId) {
       const sameProject =
         workspaceKeyOf(selectedSession) === workspaceKeyOf(session);
       if (selectedSession.id === session.id && sameProject) {
@@ -1026,7 +1032,22 @@ export function AppShell() {
     if (!isRestore || new URLSearchParams(window.location.search).get("session") !== session.id) {
       router.replace(`?session=${encodeURIComponent(session.id)}`, { scroll: false });
     }
-  }, [activeCwd, changeFileWorkspace, invalidateWorkspaceRestore, router, isMobile, newSessionCwd, selectedSession]);
+  }, [activeCwd, changeFileWorkspace, invalidateWorkspaceRestore, router, isMobile, newSessionCwd, overviewId, selectedSession]);
+
+  const handleOpenOverview = useCallback((jobId: string) => {
+    invalidateWorkspaceRestore();
+    setActiveTopPanel(null);
+    setMobileToolbarMoreOpen(false);
+    if (isMobile) setSidebarOpen(false);
+    if (jobId !== overviewId) router.replace(longformOverviewLink(jobId), { scroll: false });
+  }, [invalidateWorkspaceRestore, isMobile, overviewId, router]);
+
+  const handleOverviewRound = useCallback((id: string) => {
+    const round = sessionCatalog.find(session => session.id === id && session.longformGroup?.jobId === overviewId);
+    if (!round) return false;
+    handleSelectSession(round);
+    return true;
+  }, [handleSelectSession, overviewId, sessionCatalog]);
 
   const handleNewSession = useCallback((sessionId: string, cwd: string, projectKey?: string | null, options?: NewSessionOptions) => {
     invalidateWorkspaceRestore();
@@ -1568,7 +1589,7 @@ export function AppShell() {
       onCreateWorktree={handleCreateNewSessionWorktree}
     />
   ) : null;
-  const showChat = selectedSession !== null || effectiveNewSessionCwd !== null;
+  const showChat = !overviewId && (selectedSession !== null || effectiveNewSessionCwd !== null);
   const projectTrustCwd = selectedSession?.cwd ?? effectiveNewSessionCwd;
   // While restoring initial session from URL, don't show the placeholder
   const showPlaceholder = initialSessionRestored && !showChat;
@@ -1662,7 +1683,9 @@ export function AppShell() {
   const sidebarContent = (
     <>
       <SessionSidebar
-        selectedSessionId={selectedSession?.id ?? null}
+        selectedSessionId={overviewId ? null : selectedSession?.id ?? null}
+        selectedOverviewId={overviewId}
+        onSelectOverview={handleOpenOverview}
         onSelectSession={handleSelectSession}
         onSelectSideChat={handleSelectSideChat}
         onNewSession={handleNewSession}
@@ -1670,7 +1693,7 @@ export function AppShell() {
         onNewSessionContextChange={handleSidebarNewSessionContext}
         initialSessionId={initialSessionId}
         initialSessionLinked={initialLinkedSessionId !== null}
-        skipInitialProjectSelection={initialNavigation.requestedCwd !== null}
+        skipInitialProjectSelection={initialOverview || initialNavigation.requestedCwd !== null}
         onInitialRestoreDone={handleInitialRestoreDone}
         refreshKey={refreshKey}
         onSessionDeleted={handleSessionDeleted}
@@ -2910,7 +2933,7 @@ export function AppShell() {
           )}
 
         </div>
-        {agentStripMembers && activeSessionFamily && selectedSession && activeTopPanel !== "agents" && (
+        {!overviewId && agentStripMembers && activeSessionFamily && selectedSession && activeTopPanel !== "agents" && (
           <AgentMiniStrip
             rootSession={activeSessionFamily.root}
             members={agentStripMembers}
@@ -2921,9 +2944,13 @@ export function AppShell() {
             onToggleLock={handleToggleAgentStripLock}
           />
         )}
-        {longformJobId && (
+        {longformJobId && !overviewId && (
           <nav className="briarstorm-round-nav" aria-label="Briarstorm run">
-            <a href={longformOverviewLink(longformJobId)}>Run overview</a>
+            <a href={longformOverviewLink(longformJobId)} onClick={(event) => {
+              if (!isPlainActivation(event)) return;
+              event.preventDefault();
+              handleOpenOverview(longformJobId);
+            }}>Run overview</a>
             <select
               aria-label="Switch Briarstorm round"
               value={selectedSession?.id}
@@ -2943,7 +2970,14 @@ export function AppShell() {
 
         {/* Chat content */}
         <div style={{ flex: 1, overflow: "hidden", position: "relative" }}>
-          {showChat ? (
+          {overviewId ? (
+            <BriarstormOverview
+              key={overviewId}
+              jobId={overviewId}
+              runningSessionIds={runningSessionIds}
+              onSelectRound={handleOverviewRound}
+            />
+          ) : showChat ? (
             <ChatWindow
               key={sessionKey}
               session={selectedSession}

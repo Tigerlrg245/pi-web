@@ -689,15 +689,13 @@ a.session-tree-main {
 }
 
 .session-tree-overview {
-  flex: none;
   align-self: stretch;
-  display: inline-flex;
+  flex: 1;
+  display: flex;
   align-items: center;
-  padding-inline: 4px;
-  color: var(--text-muted);
-  font-size: 11px;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  padding-inline: 0 8px;
+  color: var(--text);
+  font-weight: 550;
 }
 
 .session-tree-group-actions {

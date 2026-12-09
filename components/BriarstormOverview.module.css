@@ -1,6 +1,5 @@
 .scroll {
-  flex: 1;
-  min-height: 0;
+  height: 100%;
   overflow: auto;
 }
 
@@ -12,12 +11,13 @@
   line-height: 1.55;
 }
 
-.nav {
+.headingRow {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 6px 20px;
-  margin-bottom: 28px;
+  align-items: flex-start;
+  gap: 4px 16px;
+  margin-bottom: 8px;
 }
 
 .content a {
@@ -25,14 +25,20 @@
   text-underline-offset: 0.2em;
 }
 
-.nav a {
-  display: inline-flex;
-  align-items: center;
+.refresh {
   min-height: 32px;
+  padding-inline: 9px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
 }
 
+.refresh:enabled:hover { background: var(--bg-hover); }
+.refresh:disabled { color: var(--text-muted); }
+
 .header h1 {
-  margin: 0 0 8px;
+  flex: 1 1 20ch;
+  margin: 0;
   font-size: clamp(24px, 4vw, 32px);
   font-weight: 650;
   line-height: 1.2;
