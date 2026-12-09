@@ -29,7 +29,7 @@ import {
   type SidebarRow,
 } from "@/lib/session-tree";
 import type { SessionInfo } from "@/lib/types";
-import { isPlainActivation, sessionDeepLink } from "@/lib/session-links";
+import { isPlainActivation, longformOverviewLink, sessionDeepLink } from "@/lib/session-links";
 import { formatRelativeTime, formatShortRelativeTime } from "@/lib/i18n/format";
 import { skillExpansionToCommand } from "@/lib/slash-display";
 import { useGroupDrag, type GroupDragHandlers } from "@/hooks/useGroupDrag";
@@ -960,6 +960,14 @@ const GroupRowView = memo(function GroupRowView({
         {project.pinned && <PinIcon size={10} className="session-tree-group-pin" label={t("sidebar.pinnedProject")} />}
         {!expanded && <ActivitySummary running={row.running} awaiting={row.awaiting} unread={row.unread} t={t} />}
       </button>
+      {project.key.startsWith("longform:") && (
+        <a
+          className="session-tree-overview"
+          href={longformOverviewLink(project.key.slice("longform:".length))}
+          aria-label={`Overview: ${project.name}`}
+          onPointerDown={(event) => event.stopPropagation()}
+        >Overview</a>
+      )}
       <span className="session-tree-group-actions">
         <button
           type="button"

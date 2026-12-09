@@ -15,6 +15,10 @@ export function sessionDeepLink(sessionId: string): string {
   return `?session=${encodeURIComponent(sessionId)}`;
 }
 
+export function longformOverviewLink(jobId: string): string {
+  return `/briarstorm/${encodeURIComponent(jobId)}`;
+}
+
 /** A same-instance fresh-composer link; cwd wins over any remembered session. */
 export function newSessionDeepLink(cwd: string): string {
   return `?cwd=${encodeURIComponent(cwd)}`;

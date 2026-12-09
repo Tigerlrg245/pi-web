@@ -45,6 +45,7 @@ import type { DebugClientSession } from "@/lib/debug-types";
 import { getInitialNavigation, linkedSessionId, withTabOpen } from "@/lib/initial-navigation";
 import { clearTabOpenSession, getTabOpen, setTabOpenNewSession, setTabOpenSession } from "@/lib/tab-session";
 import { mergeCatalogRow } from "./session-catalog-helpers";
+import { longformOverviewLink } from "@/lib/session-links";
 import { getDraft, parkedNewSessionDraftKey, rekeyDraft } from "@/lib/draft-store";
 import {
   contextForCwd,
@@ -186,6 +187,11 @@ export function AppShell() {
       selectedSession,
     ];
   }, [selectedSession, sessionCatalog]);
+  const longformJobId = selectedSession?.longformGroup?.jobId;
+  const longformRounds = useMemo(() => longformJobId
+    ? sessionsWithSelection.filter(session => session.longformGroup?.jobId === longformJobId)
+      .sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id))
+    : [], [longformJobId, sessionsWithSelection]);
   const activeSessionFamily = useMemo(
     () => getSessionFamily(sessionsWithSelection, selectedSession?.id),
     [selectedSession?.id, sessionsWithSelection],
@@ -2914,6 +2920,23 @@ export function AppShell() {
             locked={agentStripLocked}
             onToggleLock={handleToggleAgentStripLock}
           />
+        )}
+        {longformJobId && (
+          <nav className="briarstorm-round-nav" aria-label="Briarstorm run">
+            <a href={longformOverviewLink(longformJobId)}>Run overview</a>
+            <select
+              aria-label="Switch Briarstorm round"
+              value={selectedSession?.id}
+              onChange={(event) => {
+                const round = longformRounds.find(session => session.id === event.target.value);
+                if (round) handleSelectSession(round);
+              }}
+            >
+              {longformRounds.map((round, index) => (
+                <option key={round.id} value={round.id}>Round {index + 1}: {round.longformGroup?.title}</option>
+              ))}
+            </select>
+          </nav>
         )}
         {isMobile && renderProjectTrustWarning(true)}
         </div>

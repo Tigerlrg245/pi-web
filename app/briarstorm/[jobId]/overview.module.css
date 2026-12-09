@@ -1,0 +1,79 @@
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.content {
+  max-width: 76ch;
+  margin: 0 auto;
+  padding: clamp(16px, 4vw, 40px);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 20px;
+  margin-bottom: 28px;
+}
+
+.content a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+.header h1 {
+  margin: 0 0 8px;
+  font-size: clamp(24px, 4vw, 32px);
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.header p,
+.section > p {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+}
+
+.section {
+  border-top: 1px solid var(--border);
+  margin-top: 24px;
+  padding-top: 16px;
+}
+
+.section h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.rounds {
+  margin: 0;
+  padding-inline-start: 2ch;
+  list-style: decimal;
+}
+
+.rounds li {
+  padding-block: 6px;
+  padding-inline-start: 0.5ch;
+}
+
+.rounds li::marker {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.live {
+  color: var(--text-muted);
+  margin-inline-start: 1ch;
+  font-size: 0.9em;
+}

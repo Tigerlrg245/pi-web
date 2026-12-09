@@ -358,6 +358,34 @@ body {
   flex-direction: column;
 }
 
+.briarstorm-round-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.briarstorm-round-nav a {
+  flex: none;
+  padding-block: 6px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  color: var(--text);
+}
+
+.briarstorm-round-nav select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  background: var(--bg-panel);
+  text-overflow: ellipsis;
+}
+
 /* Light text on a dark background renders heavier with subpixel smoothing
    (macOS); grayscale smoothing keeps it at the light theme's weight. */
 html.dark {

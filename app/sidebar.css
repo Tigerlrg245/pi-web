@@ -688,6 +688,18 @@ a.session-tree-main {
   background: #d97706;
 }
 
+.session-tree-overview {
+  flex: none;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .session-tree-group-actions {
   display: none;
   flex: none;
