@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { MarkdownBody } from "@/components/MarkdownBody";
+import { I18nProvider } from "@/hooks/useI18n";
 import { attachLongformGroups, readLongformOverview } from "@/lib/longform-session-groups";
 import { getRpcSessionInfos, getRunningRpcSessionIds } from "@/lib/rpc-manager";
 import { listSessionSummaries, mergeSessionLists } from "@/lib/session-reader";
@@ -47,7 +48,7 @@ export default async function BriarstormOverview({ params }: { params: Promise<{
         <section className={styles.section} aria-labelledby="briarstorm-summary">
           <h2 id="briarstorm-summary">Result</h2>
           {overview?.summary
-            ? <MarkdownBody>{overview.summary}</MarkdownBody>
+            ? <I18nProvider><MarkdownBody>{overview.summary}</MarkdownBody></I18nProvider>
             : <p>No cross-round summary was saved. The available transcripts are below.</p>}
         </section>
         <section className={styles.section} aria-labelledby="briarstorm-rounds">
